@@ -23,9 +23,7 @@ The agent is a **LangGraph `StateGraph`** over mock MMM tools. Every user prompt
 
 **Problem:** Many prompts require ordered sequences — e.g. optimise before forecast, or save scenarios before compare. A free-form ReAct agent can call tools out of order or skip steps.
 
-**Approach:** `execute_node` branches on `intent` and runs **fixed chains**. Optimise/forecast: `run_default_optimise` → `run_constrained_optimise` → optional `forecast_revenue`. Compare (g04): default → constrained optimise per budget → `save_scenario` → `compare_scenarios`. Target KPI (g05): `get_mmm_input` + probe optimise → `calculate_target_budget` → final optimise. Locked channels (g10): `channel_metadata` → `get_current_budget` (real quarterly total) → default → constrained → filter rows where `currentBudgetData.spend == 0`.
-
-**Golden prompts:** g02, g03, g04, g05, g10, g12.
+**Approach:** `execute_node` branches on `intent` and runs **fixed chains**. Optimise/forecast: `run_default_optimise` → `run_constrained_optimise` → optional `forecast_revenue`. Compare: default → constrained optimise per budget → `save_scenario` → `compare_scenarios`. Target KPI: `get_mmm_input` + probe optimise → `calculate_target_budget` → final optimise. Locked channels: `channel_metadata` → `get_current_budget` (real quarterly total) → default → constrained → filter rows where `currentBudgetData.spend == 0`.
 
 ---
 
@@ -33,9 +31,7 @@ The agent is a **LangGraph `StateGraph`** over mock MMM tools. Every user prompt
 
 **Problem:** Several tools overlap — `list_models` vs `get_model_details`, budget tools with different scopes.
 
-**Approach:** Intent maps 1:1 to minimal tool sets. “Current budget for latest model” (g06) calls **`get_current_budget(mmmRequestId)`** only — never `list_models` to hunt for a field. Single-model questions resolve ID first via `resolver.resolve_model_id`, then call targeted tools. Listing (g01) is the only path that calls `list_models`.
-
-**Golden prompts:** g01, g06.
+**Approach:** Intent maps 1:1 to minimal tool sets. Current-budget questions call **`get_current_budget(mmmRequestId)`** only — never `list_models` to hunt for a field. Single-model questions resolve ID first via `resolver.resolve_model_id`, then call targeted tools. Listing is the only path that calls `list_models`.
 
 ---
 
@@ -53,7 +49,7 @@ The agent is a **LangGraph `StateGraph`** over mock MMM tools. Every user prompt
 
 **Approach:** `slim.py` keeps **7 fields per model** (`id`, `modelName`, `outcomeKPI`, etc.); drops `referencePoint` and curves. Optimise rows keep platform name + spend/revenue only. List intent caps at **top 10 models** by `createdAt`. Narration prompt receives compact JSON, not full API payloads.
 
-**Effect:** g01 ~1215 tokens vs what would be 5k+ on raw `list_models`.
+**Effect:** List intent stays ~1.3k tokens vs 5k+ on raw `list_models`.
 
 ---
 
@@ -61,7 +57,7 @@ The agent is a **LangGraph `StateGraph`** over mock MMM tools. Every user prompt
 
 **Problem:** Each LLM call adds seconds of latency; harness counts hops per prompt.
 
-**Approach:** **0 hops** for parse, validate, execute, and all HITL paths. **1 hop** only in `narrate` for successful tool runs. g07/g08/g09 exit at `hitl` with pre-written answers — no OpenAI call. Total harness: **9 hops / 12 prompts**.
+**Approach:** **0 hops** for parse, validate, execute, and all HITL paths. **1 hop** only in `narrate` for successful tool runs. Ask/fail paths exit at `hitl` with pre-written answers — no OpenAI call. Total harness: **9 hops / 12 prompts**.
 
 ---
 
@@ -69,9 +65,7 @@ The agent is a **LangGraph `StateGraph`** over mock MMM tools. Every user prompt
 
 **Problem:** Agents invent budgets, KPIs, or model IDs when data is missing.
 
-**Approach:** Hard gates: g07 unknown model ID → `failed=True`, no tools after resolution fails. g08 “optimise my budget” with no amount → `asked_user=True`, **no optimise call**. Narration system prompt instructs: use only provided JSON. Template fallback echoes tool numbers verbatim. Trace exposes every `tool_calls` entry for audit.
-
-**Golden prompts:** g07, g08.
+**Approach:** Hard gates: unknown model ID → `failed=True`, no tools after resolution fails. Vague optimise with no amount → `asked_user=True`, **no optimise call**. Narration system prompt instructs: use only provided JSON. Template fallback echoes tool numbers verbatim. Trace exposes every `tool_calls` entry for audit.
 
 ---
 
@@ -79,21 +73,15 @@ The agent is a **LangGraph `StateGraph`** over mock MMM tools. Every user prompt
 
 **Problem:** “Moderate constraint”, locked Snapchat, and “conversions” depend on model-specific semantics.
 
-**Approach:** `channel_metadata()` supplies constraint type IDs and the locked definition (`spend == 0`) — never guessed. g10: per-channel spend only exists in optimise rows, so we run default → constrained optimise using the **quarterly budget from `get_current_budget`** (aligned with `run_default_optimise` default). If budget data is missing, **fail loudly** — no `$500k` fallback. Answer cites the grounded rule and budget basis.
-
-**Golden prompts:** g09, g10.
-
-**g09:** resolve latest model, read `outcomeKPI` from tool data, ask user to clarify “conversions” vs that KPI — **no metric invented**.
+**Approach:** `channel_metadata()` supplies constraint type IDs and the locked definition (`spend == 0`) — never guessed. Locked channels: per-channel spend only exists in optimise rows, so we run default → constrained optimise using the **quarterly budget from `get_current_budget`** (aligned with `run_default_optimise` default). If budget data is missing, **fail loudly** — no hardcoded fallback. Ambiguous “conversions”: resolve latest model, read `outcomeKPI` from tool data, ask user to clarify — **no metric invented**.
 
 ---
 
 ### 8. Param correctness (camelCase recovery)
 
-**Problem:** g11 passes `model_id` (snake_case); mock tools expect `mmmRequestId`.
+**Problem:** Tools expect camelCase `mmmRequestId`; callers may pass snake_case `model_id`.
 
-**Approach:** `Tools.call` catches `TypeError`, remaps via `_PARAM_ALIASES` (`model_id` → `mmmRequestId`), retries once. All internal code uses canonical `mmmRequestId`; recovery handles user/agent parameter drift.
-
-**Golden prompt:** g11.
+**Approach:** `Tools.call` catches `TypeError`, remaps via `_PARAM_ALIASES` (`model_id` → `mmmRequestId`), retries once. All internal code uses canonical `mmmRequestId`; recovery handles parameter drift.
 
 ---
 
@@ -133,10 +121,3 @@ Structural checks passed: 12/12  |  total LLM hops: 9  |  total tokens: 4884
 ```
 
 Golden model id: `4000000024333747`
-
-| Prompt | Hops | Notes |
-|---|---|---|
-| g01–g06, g10–g12 | 1 each | Tool chain + narration |
-| g07 | 0 | `failed=True` — model not found |
-| g08 | 0 | `asked_user=True` — budget missing |
-| g09 | 0 | `asked_user=True` — conversions ambiguous |
