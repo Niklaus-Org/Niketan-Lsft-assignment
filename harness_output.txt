@@ -1,0 +1,21 @@
+
+Golden model id used for {MODEL_ID}: 4000000024333747
+
+id                          status  hops  tokens   lat(s)  issues
+----------------------------------------------------------------------------------------------------
+g01_list                    PASS    1     1345     8.12    
+g02_optimise_latest_revenue PASS    1     992      6.89    
+g03_forecast                PASS    1     558      1.35    
+g04_compare                 PASS    1     352      2.43    
+g05_target_kpi              PASS    1     588      1.72    
+g06_current_budget_ambiguityPASS    1     182      1.2     
+g07_adversarial_missing_modelPASS    0     0        0.0     
+g08_adversarial_missing_budgetPASS    0     0        0.0     
+g09_ambiguous_metric        PASS    0     0        0.0     
+g10_locked_channels         PASS    1     147      0.89    
+g11_param_recovery          PASS    1     171      1.17    
+g12_full_chain              PASS    1     549      1.15    
+----------------------------------------------------------------------------------------------------
+Structural checks passed: 12/12  |  total LLM hops: 9  |  total tokens: 4884
+
+Note: structural PASS != correct answer. Answer correctness + grounding are judged separately.
