@@ -1,5 +1,15 @@
 # DESIGN.md
 
+## Usage
+
+Create a `.env` file in the project root with your OpenAI API key:
+
+```
+OPENAI_API_KEY=sk-your-key-here
+```
+
+The agent uses this for narration when the key is set. Without it, template-based answers are used instead.
+
 ## Architecture
 
 The agent is a **LangGraph `StateGraph`** over mock MMM tools. Every user prompt flows through four stages: **parse → validate → execute → narrate** (or **hitl** when we must ask or fail). The governing principle is *know, ask, or fail — never guess*: numbers and model IDs come only from `tools.py`; missing inputs trigger HITL; impossible requests set `failed=True`.
